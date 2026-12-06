@@ -19,20 +19,20 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <time.h>
 
 #define THREAD_NUM 4
-
+#define TASKS 256
 typedef struct task 
 {
     int (*task_function)(int, int);
     int arg1;
     int arg2;
-    pid_t thread_id;
 } task;
 
 
-task task_queue[256];
-int result_array[256];
+task task_queue[TASKS];
+int result_array[TASKS];
 int idx_res = 0;
 int task_count = 0;
 pthread_mutex_t mux_queue;
@@ -113,7 +113,7 @@ int main(int argc, char **argv)
 
     for (int i = 0; i < 10; i++)
     {
-        task t = { .task_function = (i % 2 == 0) ? &sum : &prod, .arg1=rand()%100, .arg2=rand()%100, .thread_id = gettid() };
+        task t = { .task_function = (i % 2 == 0) ? &sum : &prod, .arg1=rand()%100, .arg2=rand()%100 };
         submit_task(t);
     }
 
@@ -124,9 +124,20 @@ int main(int argc, char **argv)
     pthread_cond_broadcast(&cv_queue);
     pthread_mutex_unlock(&mux_queue);
     
-    for (int i = 0; i < idx_res; i++)
+   /* Prendo i risultati */
+    for (int i = 0; i < 10; i++)
     {
-        printf("Thread:%d -> %d\n", task_queue[i].thread_id ,result_array[i]);
+        pthread_mutex_lock(&mux_result);
+        while (idx_res == 0) pthread_cond_wait(&cv_result, &mux_result);
+        /* Estrae risultato */
+        int r = result_array[0]; 
+        for (int i = 0; i < idx_res-1; i++)
+        {
+            result_array[i] = result_array[i+1];
+        }
+        idx_res--;
+        pthread_mutex_unlock(&mux_result);
+        printf("Result: %d\n", r);
     }
     
     /* Join dei worker */
